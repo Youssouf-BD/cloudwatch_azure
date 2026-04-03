@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CloudWatch — Service Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1f2d44;
+    --accent: #00e5ff;
+    --green: #10b981;
+    --red: #ef4444;
+    --yellow: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-display: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    background-image:
+      radial-gradient(ellipse at 20% 10%, rgba(0,229,255,0.05) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(124,58,237,0.05) 0%, transparent 50%);
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(10,14,23,0.9);
+  }
+
+  .logo {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.85); }
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .live-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.1);
+    border: 1px solid rgba(16,185,129,0.3);
+    border-radius: 4px;
+    padding: 4px 10px;
+    color: var(--green);
+    font-size: 0.7rem;
+  }
+
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 1.5s infinite; }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 2.5rem 2rem; }
+
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 2.5rem;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.2rem 1.5rem;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.4s ease both;
+  }
+
+  .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+  .stat-card.total::before { background: var(--accent); }
+  .stat-card.up::before { background: var(--green); }
+  .stat-card.down::before { background: var(--red); }
+  .stat-card.warn::before { background: var(--yellow); }
+
+  .stat-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.15em; color: var(--muted); margin-bottom: 0.6rem; }
+  .stat-value { font-family: var(--font-display); font-size: 2.2rem; font-weight: 800; line-height: 1; }
+  .stat-card.total .stat-value { color: var(--accent); }
+  .stat-card.up .stat-value { color: var(--green); }
+  .stat-card.down .stat-value { color: var(--red); }
+  .stat-card.warn .stat-value { color: var(--yellow); }
+
+  .section-title { font-family: var(--font-display); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.15em; color: var(--muted); margin-bottom: 1rem; }
+
+  .add-form {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr 160px 120px;
+    gap: 0.75rem;
+    align-items: end;
+    animation: fadeUp 0.4s ease 0.1s both;
+  }
+
+  .field label { display: block; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 0.4rem; }
+  .field input, .field select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.6rem 0.8rem;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    transition: border-color 0.2s;
+    outline: none;
+  }
+
+  .field input:focus, .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(0,229,255,0.1); }
+  .field select option { background: var(--surface); }
+
+  .btn-add {
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: 6px;
+    padding: 0.65rem 1.2rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    letter-spacing: 0.05em;
+  }
+
+  .btn-add:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,229,255,0.3); }
+  .btn-add:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .services-grid { display: flex; flex-direction: column; gap: 0.6rem; }
+
+  .service-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.5rem;
+    display: grid;
+    grid-template-columns: 36px 1fr 200px 110px 110px 80px;
+    align-items: center;
+    gap: 1rem;
+    transition: all 0.25s;
+    animation: slideIn 0.35s ease both;
+  }
+
+  .service-card:hover { border-color: rgba(0,229,255,0.3); background: var(--surface2); transform: translateX(4px); }
+
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+
+  .status-indicator { width: 10px; height: 10px; border-radius: 50%; margin: 0 auto; }
+  .status-indicator.UP { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+  .status-indicator.DOWN { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .status-indicator.WARNING { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: pulse 1s infinite; }
+
+  .service-name { font-weight: 600; font-size: 0.88rem; }
+  .service-url { font-size: 0.72rem; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .service-type { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; text-align: center; white-space: nowrap; }
+
+  .status-badge { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; border-radius: 4px; padding: 4px 10px; text-align: center; text-transform: uppercase; }
+  .status-badge.UP { background: rgba(16,185,129,0.1); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
+  .status-badge.DOWN { background: rgba(239,68,68,0.1); color: var(--red); border: 1px solid rgba(239,68,68,0.3); }
+  .status-badge.WARNING { background: rgba(245,158,11,0.1); color: var(--yellow); border: 1px solid rgba(245,158,11,0.3); }
+
+  .service-time { font-size: 0.68rem; color: var(--muted); text-align: right; }
+
+  .btn-delete { background: transparent; border: 1px solid transparent; border-radius: 5px; color: var(--muted); cursor: pointer; padding: 5px 8px; font-size: 0.75rem; font-family: var(--font-mono); transition: all 0.2s; text-align: center; }
+  .btn-delete:hover { background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.3); color: var(--red); }
+
+  .list-header { display: grid; grid-template-columns: 36px 1fr 200px 110px 110px 80px; gap: 1rem; padding: 0 1.5rem 0.6rem; font-size: 0.63rem; text-transform: uppercase; letter-spacing: 0.15em; color: var(--muted); }
+
+  .empty-state { text-align: center; padding: 4rem 2rem; color: var(--muted); font-size: 0.8rem; border: 1px dashed var(--border); border-radius: 8px; }
+  .empty-state .icon { font-size: 2rem; margin-bottom: 1rem; opacity: 0.5; }
+
+  .api-status {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.7rem;
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  .api-status.ok { color: var(--green); border-color: rgba(16,185,129,0.3); background: rgba(16,185,129,0.08); }
+  .api-status.err { color: var(--red); border-color: rgba(239,68,68,0.3); background: rgba(239,68,68,0.08); }
+  .api-status.loading { color: var(--muted); }
+
+  .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 1.2rem; font-size: 0.78rem; box-shadow: 0 8px 32px rgba(0,0,0,0.5); transform: translateY(100px); opacity: 0; transition: all 0.3s; z-index: 999; display: flex; align-items: center; gap: 8px; }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { border-color: rgba(16,185,129,0.4); }
+  .toast.error { border-color: rgba(239,68,68,0.4); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    CloudWatch <span style="color:var(--muted);font-weight:400">/ monitor</span>
+  </div>
+  <div class="header-right">
+    <span id="clock"></span>
+    <div id="api-indicator" class="api-status loading">⬤ API...</div>
+    <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+  </div>
+</header>
+
+<main>
+  <div class="stats-row">
+    <div class="stat-card total"><div class="stat-label">Total services</div><div class="stat-value" id="stat-total">–</div></div>
+    <div class="stat-card up"><div class="stat-label">Opérationnels</div><div class="stat-value" id="stat-up">–</div></div>
+    <div class="stat-card down"><div class="stat-label">En panne</div><div class="stat-value" id="stat-down">–</div></div>
+    <div class="stat-card warn"><div class="stat-label">Dégradés</div><div class="stat-value" id="stat-warn">–</div></div>
+  </div>
+
+  <p class="section-title">Ajouter un service</p>
+  <div class="add-form">
+    <div class="field">
+      <label>Nom du service</label>
+      <input type="text" id="input-name" placeholder="ex: API Gateway" />
+    </div>
+    <div class="field">
+      <label>URL / Endpoint</label>
+      <input type="text" id="input-url" placeholder="ex: https://api.monapp.com" />
+    </div>
+    <div class="field">
+      <label>Type</label>
+      <select id="input-type">
+        <option>App Service</option>
+        <option>Azure Function</option>
+        <option>Static Web App</option>
+        <option>Azure SQL</option>
+        <option>Cosmos DB</option>
+        <option>API Gateway</option>
+        <option>Storage Account</option>
+        <option>VNet</option>
+        <option>Key Vault</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Statut</label>
+      <select id="input-status">
+        <option value="UP">UP</option>
+        <option value="WARNING">WARNING</option>
+        <option value="DOWN">DOWN</option>
+      </select>
+    </div>
+    <button class="btn-add" id="btn-add" onclick="addService()">+ Ajouter</button>
+  </div>
+
+  <p class="section-title">Services surveillés</p>
+  <div class="list-header">
+    <span></span><span>Service</span><span>Type</span><span>Statut</span><span>Ajouté le</span><span></span>
+  </div>
+  <div class="services-grid" id="services-list">
+    <div class="empty-state"><div class="icon">⏳</div>Chargement...</div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ─────────────────────────────────────────────
+  // CONFIG — changer uniquement cette ligne en prod
+  // ─────────────────────────────────────────────
+  const API_BASE = 'https://backend-cloudwatch.azurewebsites.net';;
+
+  // ─── API helpers ───
+  async function apiFetch(path, options = {}) {
+    const res = await fetch(`${API_BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // ─── Charger tous les services ───
+  async function loadServices() {
+    try {
+      const data = await apiFetch('/api/services');
+      render(data);
+      setApiStatus(true);
+    } catch (e) {
+      setApiStatus(false);
+      document.getElementById('services-list').innerHTML =
+        `<div class="empty-state"><div class="icon">🔌</div>Impossible de joindre l'API.<br><small style="opacity:0.6">Vérifiez que le back-end tourne sur ${API_BASE}</small></div>`;
+    }
+  }
+
+  // ─── Ajouter un service ───
+  async function addService() {
+    const name   = document.getElementById('input-name').value.trim();
+    const url    = document.getElementById('input-url').value.trim();
+    const type   = document.getElementById('input-type').value;
+    const status = document.getElementById('input-status').value;
+
+    if (!name || !url) { toast('⚠️ Nom et URL requis', 'error'); return; }
+
+    const btn = document.getElementById('btn-add');
+    btn.disabled = true;
+    btn.textContent = '...';
+
+    try {
+      await apiFetch('/api/services', {
+        method: 'POST',
+        body: JSON.stringify({ name, url, type, status })
+      });
+      document.getElementById('input-name').value = '';
+      document.getElementById('input-url').value  = '';
+      await loadServices();
+      toast('✓ Service ajouté', 'success');
+    } catch (e) {
+      toast('❌ Erreur lors de l\'ajout', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '+ Ajouter';
+    }
+  }
+
+  // ─── Supprimer un service ───
+  async function deleteService(id) {
+    try {
+      await apiFetch(`/api/services/${id}`, { method: 'DELETE' });
+      await loadServices();
+      toast('Service retiré', 'success');
+    } catch (e) {
+      toast('❌ Erreur lors de la suppression', 'error');
+    }
+  }
+
+  // ─── Rendu HTML ───
+  function render(services) {
+    const list = document.getElementById('services-list');
+
+    if (!services.length) {
+      list.innerHTML = `<div class="empty-state"><div class="icon">🔍</div>Aucun service. Ajoutez-en un ci-dessus.</div>`;
+    } else {
+      list.innerHTML = services.map((s, i) => `
+        <div class="service-card" style="animation-delay:${i * 0.04}s">
+          <div><div class="status-indicator ${s.status}"></div></div>
+          <div>
+            <div class="service-name">${s.name}</div>
+            <div class="service-url">${s.url}</div>
+          </div>
+          <div><span class="service-type">${s.type}</span></div>
+          <div><span class="status-badge ${s.status}">${s.status}</span></div>
+          <div class="service-time">${new Date(s.created_at).toLocaleString('fr-FR')}</div>
+          <div><button class="btn-delete" onclick="deleteService(${s.id})">✕ Retirer</button></div>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('stat-total').textContent = services.length;
+    document.getElementById('stat-up').textContent    = services.filter(s => s.status === 'UP').length;
+    document.getElementById('stat-down').textContent  = services.filter(s => s.status === 'DOWN').length;
+    document.getElementById('stat-warn').textContent  = services.filter(s => s.status === 'WARNING').length;
+  }
+
+  function setApiStatus(ok) {
+    const el = document.getElementById('api-indicator');
+    el.className = `api-status ${ok ? 'ok' : 'err'}`;
+    el.textContent = ok ? '⬤ API connectée' : '⬤ API hors ligne';
+  }
+
+  function toast(msg, type = 'success') {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = `toast ${type} show`;
+    setTimeout(() => el.classList.remove('show'), 2500);
+  }
+
+  // Horloge
+  setInterval(() => {
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('fr-FR');
+  }, 1000);
+
+  // Init
+  loadServices();
+</script>
+</body>
+</html>
